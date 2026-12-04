@@ -28,24 +28,26 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "vendor\CrystalDiskInfo" | Out-Null
-          $url = "https://crystalmark.info/redirect.php?product=CrystalDiskInfo"
           Write-Host "Downloaden CrystalDiskInfo..."
-          Invoke-WebRequest -Uri $url -OutFile "vendor\CDI.zip" -UserAgent "Mozilla/5.0"
+          curl.exe -L --retry 3 --fail -o "vendor\CDI.zip" `
+            "https://crystalmark.info/redirect.php?product=CrystalDiskInfo" `
+            -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+          Write-Host "ZIP grootte: $((Get-Item 'vendor\CDI.zip').Length) bytes"
           Expand-Archive -Path "vendor\CDI.zip" -DestinationPath "vendor\CrystalDiskInfo" -Force
           Remove-Item "vendor\CDI.zip"
-          Write-Host "Inhoud:"
           Get-ChildItem "vendor\CrystalDiskInfo" -Recurse -Filter "*.exe" | Select-Object FullName
 
       - name: Download & uitpakken — CrystalDiskMark
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path "vendor\CrystalDiskMark" | Out-Null
-          $url = "https://crystalmark.info/redirect.php?product=CrystalDiskMark"
           Write-Host "Downloaden CrystalDiskMark..."
-          Invoke-WebRequest -Uri $url -OutFile "vendor\CDM.zip" -UserAgent "Mozilla/5.0"
+          curl.exe -L --retry 3 --fail -o "vendor\CDM.zip" `
+            "https://crystalmark.info/redirect.php?product=CrystalDiskMark" `
+            -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+          Write-Host "ZIP grootte: $((Get-Item 'vendor\CDM.zip').Length) bytes"
           Expand-Archive -Path "vendor\CDM.zip" -DestinationPath "vendor\CrystalDiskMark" -Force
           Remove-Item "vendor\CDM.zip"
-          Write-Host "Inhoud:"
           Get-ChildItem "vendor\CrystalDiskMark" -Recurse -Filter "*.exe" | Select-Object FullName
 
       - name: Download & uitpakken — HDDScan
@@ -53,10 +55,12 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path "vendor\HDDScan" | Out-Null
           Write-Host "Downloaden HDDScan..."
-          Invoke-WebRequest -Uri "https://hddscan.com/download/HDDScan.zip" -OutFile "vendor\HDDScan.zip" -UserAgent "Mozilla/5.0"
+          curl.exe -L --retry 3 --fail -o "vendor\HDDScan.zip" `
+            "https://hddscan.com/download/HDDScan.zip" `
+            -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+          Write-Host "ZIP grootte: $((Get-Item 'vendor\HDDScan.zip').Length) bytes"
           Expand-Archive -Path "vendor\HDDScan.zip" -DestinationPath "vendor\HDDScan" -Force
           Remove-Item "vendor\HDDScan.zip"
-          Write-Host "Inhoud:"
           Get-ChildItem "vendor\HDDScan" -Recurse -Filter "*.exe" | Select-Object FullName
 
       - name: PyInstaller build
