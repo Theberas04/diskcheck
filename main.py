@@ -358,8 +358,9 @@ class SchijfinfoTab(tk.Frame):
         # Sla het frame op zodat after()-callbacks kunnen checken of het nog bestaat
         _this_content = self._content
 
-        # Scrollbaar
+        # Scrollbaar — markeer canvas zodat globale scroll-handler hem herkent
         canvas = tk.Canvas(self._content, bg=WM_BG, highlightthickness=0)
+        canvas._is_scrollable = True
         sb = ttk.Scrollbar(self._content, orient="vertical", command=canvas.yview)
         canvas.configure(yscrollcommand=sb.set)
         sb.pack(side="right", fill="y")
@@ -368,8 +369,6 @@ class SchijfinfoTab(tk.Frame):
         win = canvas.create_window((0, 0), window=inner, anchor="nw")
         inner.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
         canvas.bind("<Configure>", lambda e: canvas.itemconfig(win, width=e.width))
-        for w in (canvas, inner):
-            w.bind("<MouseWheel>", lambda e: canvas.yview_scroll(-1*(e.delta//120), "units"))
 
         d = drive
         health = str(d.get("Health", "?"))
@@ -764,7 +763,25 @@ class WerdensSchijfDiagnose(tk.Tk):
         self._status_var = tk.StringVar(value="Gereed.")
         self._sel_idx = 0
         self._build_ui()
+        # Globale muiswieltje-handler: werkt op elk widget in de hele app
+        self.bind_all("<MouseWheel>", self._on_global_scroll)
         self.after(200, self._load_drives)
+
+    def _on_global_scroll(self, event):
+        """Scrolt het eerste scrollbare canvas boven het widget onder de cursor."""
+        widget = event.widget
+        while widget is not None:
+            if isinstance(widget, tk.Canvas) and getattr(widget, "_is_scrollable", False):
+                try:
+                    widget.yview_scroll(-1 * (event.delta // 120), "units")
+                except tk.TclError:
+                    pass
+                return
+            try:
+                parent_name = widget.winfo_parent()
+                widget = widget.nametowidget(parent_name) if parent_name else None
+            except Exception:
+                break
 
     def _build_ui(self):
         # Header
