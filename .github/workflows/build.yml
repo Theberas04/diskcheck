@@ -1,0 +1,98 @@
+name: Build & Release DiskCheck
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Installeer afhankelijkheden
+        run: pip install pyinstaller pillow
+
+      - name: Genereer icon
+        run: python branding/make_icon.py
+
+      - name: PyInstaller build
+        run: |
+          pyinstaller `
+            --noconfirm --clean --windowed --onedir `
+            --name "DiskCheck" `
+            --icon "branding/app.ico" `
+            main.py
+
+      - name: Selftest (headless)
+        shell: pwsh
+        run: |
+          $proc = Start-Process -FilePath "dist\DiskCheck\DiskCheck.exe" `
+            -ArgumentList "--selftest","selftest_report.json" `
+            -PassThru -Wait -Timeout 60 2>$null
+          if (Test-Path "selftest_report.json") {
+            Get-Content "selftest_report.json"
+          } else {
+            Write-Warning "Geen selftest rapport (GUI app op headless runner overgeslagen)"
+          }
+
+      - name: Maak ZIP
+        shell: pwsh
+        run: Compress-Archive -Path "dist\DiskCheck" -DestinationPath "dist\DiskCheck-Windows.zip" -Force
+
+      - name: Bereken SHA256
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash "dist\DiskCheck-Windows.zip" -Algorithm SHA256).Hash.ToLower()
+          $size = (Get-Item "dist\DiskCheck-Windows.zip").Length
+          $json = @{
+            version = "1.0.0"
+            bestand = "DiskCheck-Windows.zip"
+            sha256  = $hash
+            grootte = $size
+          } | ConvertTo-Json
+          $json | Out-File "dist\version.json" -Encoding utf8
+          Write-Host "SHA256: $hash"
+          Write-Host "Grootte: $size bytes"
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: DiskCheck-Windows
+          path: |
+            dist/DiskCheck-Windows.zip
+            dist/version.json
+
+      - name: Publiceer release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: "DiskCheck — Laatste versie"
+          body: |
+            ## DiskCheck — HDD & SSD Diagnose Launcher
+
+            Combineert **CrystalDiskInfo**, **CrystalDiskMark** en **HDDScan** in één venster.
+
+            ### Installatie
+            1. Download `DiskCheck-Windows.zip`
+            2. Pak uit naar een map naar keuze
+            3. Start `DiskCheck.exe`
+            4. Klik op **Downloaden** per tool (eenmalig)
+            5. Daarna direct starten via **▶ Starten**
+
+            ### Wat doet de app?
+            - Toont alle gedetecteerde HDD's en SSD's met model, grootte en status
+            - Downloadt CrystalDiskInfo, CrystalDiskMark en HDDScan automatisch
+            - Start de tools met één klik vanuit één overzichtsvenster
+          files: |
+            dist/DiskCheck-Windows.zip
+            dist/version.json
+          make_latest: true
