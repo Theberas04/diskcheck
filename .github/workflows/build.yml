@@ -24,31 +24,30 @@ jobs:
       - name: Genereer icon
         run: python branding/make_icon.py
 
-      - name: Download & uitpakken — CrystalDiskInfo
+      - name: Download & uitpakken — CrystalDiskInfo + CrystalDiskMark
         shell: pwsh
         run: |
+          Write-Host "Installeren via Chocolatey..."
+          choco install crystaldiskinfo crystaldiskmark -y --no-progress 2>&1
+          # Zoek de geïnstalleerde exe's
+          $cdiPath = (Get-ChildItem "C:\Program Files" -Recurse -Filter "DiskInfo*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).DirectoryName
+          $cdmPath = (Get-ChildItem "C:\Program Files" -Recurse -Filter "DiskMark*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).DirectoryName
+          if (-not $cdiPath) {
+            $cdiPath = (Get-ChildItem "C:\ProgramData\chocolatey\lib" -Recurse -Filter "DiskInfo*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).DirectoryName
+          }
+          if (-not $cdmPath) {
+            $cdmPath = (Get-ChildItem "C:\ProgramData\chocolatey\lib" -Recurse -Filter "DiskMark*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1).DirectoryName
+          }
+          Write-Host "CDI gevonden in: $cdiPath"
+          Write-Host "CDM gevonden in: $cdmPath"
           New-Item -ItemType Directory -Force -Path "vendor\CrystalDiskInfo" | Out-Null
-          Write-Host "Downloaden CrystalDiskInfo..."
-          curl.exe -L --retry 3 --fail -o "vendor\CDI.zip" `
-            "https://crystalmark.info/redirect.php?product=CrystalDiskInfo" `
-            -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
-          Write-Host "ZIP grootte: $((Get-Item 'vendor\CDI.zip').Length) bytes"
-          Expand-Archive -Path "vendor\CDI.zip" -DestinationPath "vendor\CrystalDiskInfo" -Force
-          Remove-Item "vendor\CDI.zip"
-          Get-ChildItem "vendor\CrystalDiskInfo" -Recurse -Filter "*.exe" | Select-Object FullName
-
-      - name: Download & uitpakken — CrystalDiskMark
-        shell: pwsh
-        run: |
           New-Item -ItemType Directory -Force -Path "vendor\CrystalDiskMark" | Out-Null
-          Write-Host "Downloaden CrystalDiskMark..."
-          curl.exe -L --retry 3 --fail -o "vendor\CDM.zip" `
-            "https://crystalmark.info/redirect.php?product=CrystalDiskMark" `
-            -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
-          Write-Host "ZIP grootte: $((Get-Item 'vendor\CDM.zip').Length) bytes"
-          Expand-Archive -Path "vendor\CDM.zip" -DestinationPath "vendor\CrystalDiskMark" -Force
-          Remove-Item "vendor\CDM.zip"
-          Get-ChildItem "vendor\CrystalDiskMark" -Recurse -Filter "*.exe" | Select-Object FullName
+          Copy-Item -Recurse -Force "$cdiPath\*" "vendor\CrystalDiskInfo\"
+          Copy-Item -Recurse -Force "$cdmPath\*" "vendor\CrystalDiskMark\"
+          Write-Host "CDI exe's:"
+          Get-ChildItem "vendor\CrystalDiskInfo" -Filter "*.exe" | Select-Object Name
+          Write-Host "CDM exe's:"
+          Get-ChildItem "vendor\CrystalDiskMark" -Filter "*.exe" | Select-Object Name
 
       - name: Download & uitpakken — HDDScan
         shell: pwsh
@@ -61,7 +60,7 @@ jobs:
           Write-Host "ZIP grootte: $((Get-Item 'vendor\HDDScan.zip').Length) bytes"
           Expand-Archive -Path "vendor\HDDScan.zip" -DestinationPath "vendor\HDDScan" -Force
           Remove-Item "vendor\HDDScan.zip"
-          Get-ChildItem "vendor\HDDScan" -Recurse -Filter "*.exe" | Select-Object FullName
+          Get-ChildItem "vendor\HDDScan" -Filter "*.exe" | Select-Object Name
 
       - name: PyInstaller build
         run: |
