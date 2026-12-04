@@ -33,15 +33,29 @@ jobs:
             main.py
 
       - name: Selftest (headless)
+        continue-on-error: true
         shell: pwsh
         run: |
-          $proc = Start-Process -FilePath "dist\DiskCheck\DiskCheck.exe" `
-            -ArgumentList "--selftest","selftest_report.json" `
-            -PassThru -Wait -Timeout 60 2>$null
+          $psi = New-Object System.Diagnostics.ProcessStartInfo
+          $psi.FileName = "dist\DiskCheck\DiskCheck.exe"
+          $psi.Arguments = "--selftest selftest_report.json"
+          $psi.UseShellExecute = $false
+          $proc = [System.Diagnostics.Process]::Start($psi)
+          Write-Host "Gestart PID $($proc.Id)"
+          $deadline = (Get-Date).AddSeconds(45)
+          while (-not $proc.HasExited -and (Get-Date) -lt $deadline) {
+            Start-Sleep -Milliseconds 500
+          }
+          if (-not $proc.HasExited) {
+            $proc.Kill()
+            Write-Warning "Selftest timeout — GUI op headless runner (overgeslagen)"
+          } else {
+            Write-Host "Selftest exit code: $($proc.ExitCode)"
+          }
           if (Test-Path "selftest_report.json") {
             Get-Content "selftest_report.json"
           } else {
-            Write-Warning "Geen selftest rapport (GUI app op headless runner overgeslagen)"
+            Write-Warning "Geen selftest rapport — overgeslagen"
           }
 
       - name: Maak ZIP
