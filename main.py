@@ -260,28 +260,33 @@ def _logo_image(size=38):
 
 
 def draw_header(canvas, logo_cell):
-    canvas.delete("all")
-    w = canvas.winfo_width() or 820
-    stops = [(0x5f, 0xf0, 0xe8), (0x2e, 0xa3, 0xf2), (0x1e, 0x73, 0xbe)]
-    n = 50
-    for i in range(n):
-        t = i / (n - 1)
-        if t <= 0.5:
-            t2 = t / 0.5; r1,g1,b1 = stops[0]; r2,g2,b2 = stops[1]
-        else:
-            t2 = (t-0.5)/0.5; r1,g1,b1 = stops[1]; r2,g2,b2 = stops[2]
-        r=int(r1+t2*(r2-r1)); g=int(g1+t2*(g2-g1)); b=int(b1+t2*(b2-b1))
-        canvas.create_rectangle(int(w*i/n), 0, int(w*(i+1)/n)+1, 60,
-                                fill=f"#{r:02x}{g:02x}{b:02x}", outline="")
-    if logo_cell[0] is None:
-        logo_cell[0] = _logo_image(38)
-    lx = 14
-    if logo_cell[0]:
-        canvas.create_image(lx, 30, anchor="w", image=logo_cell[0]); lx += 48
-    canvas.create_text(lx, 30, anchor="w", text="Werdens Schijf Diagnose",
-                       font=FONT_HEAD, fill="white")
-    canvas.create_text(w-14, 30, anchor="e", text="HDD & SSD diagnose toolkit",
-                       font=FONT_SMALL, fill="#d0f4ff")
+    try:
+        if not canvas.winfo_exists():
+            return
+        canvas.delete("all")
+        w = canvas.winfo_width() or 820
+        stops = [(0x5f, 0xf0, 0xe8), (0x2e, 0xa3, 0xf2), (0x1e, 0x73, 0xbe)]
+        n = 50
+        for i in range(n):
+            t = i / (n - 1)
+            if t <= 0.5:
+                t2 = t / 0.5; r1,g1,b1 = stops[0]; r2,g2,b2 = stops[1]
+            else:
+                t2 = (t-0.5)/0.5; r1,g1,b1 = stops[1]; r2,g2,b2 = stops[2]
+            r=int(r1+t2*(r2-r1)); g=int(g1+t2*(g2-g1)); b=int(b1+t2*(b2-b1))
+            canvas.create_rectangle(int(w*i/n), 0, int(w*(i+1)/n)+1, 60,
+                                    fill=f"#{r:02x}{g:02x}{b:02x}", outline="")
+        if logo_cell[0] is None:
+            logo_cell[0] = _logo_image(38)
+        lx = 14
+        if logo_cell[0]:
+            canvas.create_image(lx, 30, anchor="w", image=logo_cell[0]); lx += 48
+        canvas.create_text(lx, 30, anchor="w", text="Werdens Schijf Diagnose",
+                           font=FONT_HEAD, fill="white")
+        canvas.create_text(w-14, 30, anchor="e", text="HDD & SSD diagnose toolkit",
+                           font=FONT_SMALL, fill="#d0f4ff")
+    except tk.TclError:
+        pass
 
 
 # ---------------------------------------------------------------------------
@@ -334,12 +339,24 @@ class SchijfinfoTab(tk.Frame):
                  bg=WM_BG, fg=WM_MUTED, font=FONT_BODY, pady=20).pack()
 
     def show_drive(self, drive):
-        if self._content:
-            self._content.destroy()
+        # Vernietigt het oude content-frame veilig
+        old = self._content
+        self._content = None
+        if old:
+            try:
+                old.destroy()
+            except tk.TclError:
+                pass
+        if not drive:
+            self._content = tk.Frame(self, bg=WM_BG)
+            self._content.pack(fill="both", expand=True)
+            tk.Label(self._content, text="Selecteer een schijf hierboven.",
+                     bg=WM_BG, fg=WM_MUTED, font=FONT_BODY, pady=20).pack()
+            return
         self._content = tk.Frame(self, bg=WM_BG)
         self._content.pack(fill="both", expand=True)
-        if not drive:
-            self._rebuild_empty(); return
+        # Sla het frame op zodat after()-callbacks kunnen checken of het nog bestaat
+        _this_content = self._content
 
         # Scrollbaar
         canvas = tk.Canvas(self._content, bg=WM_BG, highlightthickness=0)
@@ -394,29 +411,46 @@ class SchijfinfoTab(tk.Frame):
         if rlat is not None: metric_row(c2, "Max. leeslatentie",    f"{rlat} ms")
         if wlat is not None: metric_row(c2, "Max. schrijflatentie", f"{wlat} ms")
 
-        # Temperatuurbalk
+        # Temperatuurbalk — gebruik Canvas, nooit Frame-kinderen in <Configure>
         if temp is not None:
             section_title(inner, "Temperatuurindicator")
             c3 = card_frame(inner, fill="x", padx=16)
-            bf = tk.Frame(c3, bg=WM_CARD, padx=12, pady=10)
-            bf.pack(fill="x")
             max_t = max(temp_max or 70, temp + 5, 70)
-            pct = min(1.0, temp / max_t)
+            bar_pct = min(1.0, temp / max_t)
+            # Canvas: resize triggert geen recursieve layout-events
+            temp_cv = tk.Canvas(c3, bg=WM_CARD, height=42, highlightthickness=0)
+            temp_cv.pack(fill="x", padx=12, pady=10)
 
-            def _draw_bar(event=None, _bf=bf, _pct=pct, _temp=temp, _maxt=max_t):
-                for w in _bf.winfo_children():
-                    w.destroy()
-                bg_bar = tk.Frame(_bf, bg=WM_LINE, height=18)
-                bg_bar.pack(fill="x")
-                bg_bar.update_idletasks()
-                bw = bg_bar.winfo_width() or 500
-                fill = tk.Frame(bg_bar, bg=temp_color(_temp), height=18, width=int(bw * _pct))
-                fill.place(x=0, y=0)
-                tk.Label(_bf, text=f"{_temp} °C  /  max {_maxt} °C",
-                         bg=WM_CARD, fg=WM_MUTED, font=FONT_SMALL).pack(anchor="w", pady=(4, 0))
+            _drawing = [False]
 
-            bf.bind("<Configure>", _draw_bar)
-            self.after(100, _draw_bar)
+            def _draw_bar(event=None, _cv=temp_cv, _p=bar_pct, _t=temp, _m=max_t):
+                if _drawing[0]:
+                    return
+                _drawing[0] = True
+                try:
+                    if not _cv.winfo_exists():
+                        return
+                    _cv.delete("all")
+                    w = _cv.winfo_width() or 400
+                    # Achtergrond
+                    _cv.create_rectangle(0, 2, w, 22, fill=WM_LINE, outline="")
+                    # Vulling
+                    _cv.create_rectangle(0, 2, max(2, int(w * _p)), 22,
+                                         fill=temp_color(_t), outline="")
+                    # Label
+                    _cv.create_text(0, 32, anchor="w",
+                                    text=f"{_t} °C  /  max {_m} °C",
+                                    font=FONT_SMALL, fill=WM_MUTED)
+                except tk.TclError:
+                    pass
+                finally:
+                    _drawing[0] = False
+
+            # <Configure> op een Canvas veroorzaakt GEEN recursieve layout-events
+            temp_cv.bind("<Configure>", _draw_bar)
+            # Eerste tekening na layout-settle
+            self.after(80, lambda _cv=temp_cv, _ct=_this_content:
+                       _draw_bar() if _cv.winfo_exists() and _ct is self._content else None)
 
         tk.Frame(inner, bg=WM_BG, height=20).pack()
 
@@ -527,19 +561,27 @@ class SnelheidstestTab(tk.Frame):
         self._status_var.set("Test bezig…")
 
         def _prog(phase, pct, msg):
-            self.after(0, lambda: self._pbars[phase].configure(value=pct))
-            self.after(0, lambda m=msg: self._plabels[phase].set(m))
-            self.after(0, lambda m=msg: self._status_var.set(m))
+            def _upd(p=phase, v=pct, m=msg):
+                try:
+                    self._pbars[p].configure(value=v)
+                    self._plabels[p].set(m)
+                    self._status_var.set(m)
+                except tk.TclError:
+                    pass
+            self.after(0, _upd)
 
         def _done(res):
             def _apply():
-                self._btn.config(text="▶  Start test", bg=WM_ACCENT)
-                if "error" in res:
-                    self._status_var.set(f"Fout: {res['error']}"); return
-                self._status_var.set("Test voltooid.")
-                for key, lv in self._res_rows.items():
-                    val = res.get(key)
-                    if val is not None: lv.set(f"{val:,}")
+                try:
+                    self._btn.config(text="▶  Start test", bg=WM_ACCENT)
+                    if "error" in res:
+                        self._status_var.set(f"Fout: {res['error']}"); return
+                    self._status_var.set("Test voltooid.")
+                    for key, lv in self._res_rows.items():
+                        val = res.get(key)
+                        if val is not None: lv.set(f"{val:,}")
+                except tk.TclError:
+                    pass
             self.after(0, _apply)
 
         self._thread = threading.Thread(
@@ -646,30 +688,41 @@ class OppervlakteTab(tk.Frame):
 
         def _prog(pct, offset, total, stats, speed, eta):
             def _apply():
-                self._pbar["value"] = pct
-                eta_s = f"  · ETA {eta//60}m{eta%60:02d}s" if eta > 0 else ""
-                self._status_var.set(
-                    f"{pct}%  —  {offset//1024//1024:,} MB gescand  ({speed:.0f} MB/s){eta_s}"
-                )
-                for k in ("good","slow","error","total"):
-                    self._stat_vars[k].set(f"{stats.get(k,0):,}")
+                try:
+                    self._pbar["value"] = pct
+                    eta_s = f"  · ETA {eta//60}m{eta%60:02d}s" if eta > 0 else ""
+                    self._status_var.set(
+                        f"{pct}%  —  {offset//1024//1024:,} MB gescand  ({speed:.0f} MB/s){eta_s}"
+                    )
+                    for k in ("good","slow","error","total"):
+                        self._stat_vars[k].set(f"{stats.get(k,0):,}")
+                except tk.TclError:
+                    pass
             self.after(0, _apply)
 
         def _block(bn, status):
-            self.after(0, lambda: self._draw_block(bn, status))
+            def _do(b=bn, s=status):
+                try:
+                    self._draw_block(b, s)
+                except tk.TclError:
+                    pass
+            self.after(0, _do)
 
         def _done(stats):
             def _apply():
-                self._btn.config(text="▶  Start scan", bg=WM_ACCENT)
-                if "error_msg" in stats:
-                    self._status_var.set(f"Fout: {stats['error_msg']}")
-                    messagebox.showerror("Scan mislukt", stats["error_msg"])
-                else:
-                    self._status_var.set(
-                        f"Scan klaar — {stats['good']:,} goed · "
-                        f"{stats['slow']:,} langzaam · {stats['error']:,} fouten"
-                    )
-                    self._pbar["value"] = 100
+                try:
+                    self._btn.config(text="▶  Start scan", bg=WM_ACCENT)
+                    if "error_msg" in stats:
+                        self._status_var.set(f"Fout: {stats['error_msg']}")
+                        messagebox.showerror("Scan mislukt", stats["error_msg"])
+                    else:
+                        self._status_var.set(
+                            f"Scan klaar — {stats['good']:,} goed · "
+                            f"{stats['slow']:,} langzaam · {stats['error']:,} fouten"
+                        )
+                        self._pbar["value"] = 100
+                except tk.TclError:
+                    pass
             self.after(0, _apply)
 
         self._thread = threading.Thread(
